@@ -132,3 +132,38 @@ def test_ai_groq_uses_openai_compatible_endpoint(monkeypatch):
     assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
     assert captured["headers"]["Authorization"] == "Bearer chave-falsa"
     assert captured["json"]["model"] == "openai/gpt-oss-20b"
+
+
+def test_summary_accepts_full_chat_endpoint_once(monkeypatch):
+    import httpx
+
+    _configure_fake_ai(monkeypatch)
+    endpoint = "https://example.org/equipe/v1/chat/completions"
+    monkeypatch.setattr(settings, "ai_api_base", endpoint + "/")
+    captured = {}
+    body = {"choices": [{"message": {"content": "Resumo."}}]}
+    monkeypatch.setattr(httpx.AsyncClient, "post", _fake_post(200, body, captured))
+    upload = client.post("/api/v1/documents", files={"file": ("t.txt", b"Teste de resumo.", "text/plain")})
+    response = client.post(f"/api/v1/documents/{upload.json()['id']}/summary")
+    assert response.status_code == 200
+    assert captured["url"] == endpoint
+
+
+@pytest.mark.parametrize("base", [" ", "example.org/v1", "https://example.org:porta/v1",
+                                  "https://example.org/v1?grupo=privado", "ftp://example.org/v1",
+                                  "https://example.org/v1#parte", "https://user@localhost/v1"])
+def test_invalid_ai_base_stops_before_sending_document(monkeypatch, base):
+    import httpx
+
+    _configure_fake_ai(monkeypatch)
+    monkeypatch.setattr(settings, "ai_api_base", base)
+
+    async def unexpected_request(*args, **kwargs):
+        pytest.fail("O documento não deve ser enviado com AI_API_BASE inválida")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", unexpected_request)
+    upload = client.post("/api/v1/documents", files={"file": ("t.txt", b"Teste de resumo.", "text/plain")})
+    response = client.post(f"/api/v1/documents/{upload.json()['id']}/summary")
+    assert response.status_code == 503
+    assert "AI_API_BASE" in response.json()["detail"]
+    assert "privado" not in response.text

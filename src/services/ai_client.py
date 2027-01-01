@@ -21,11 +21,31 @@ def _provider_error_detail(response: httpx.Response) -> str:
     return str(data)[:300]
 
 
+def _chat_endpoint(value: str) -> str:
+    base = value.strip().rstrip("/")
+    hint = "AI_API_BASE inválida. Use a URL HTTP ou HTTPS sem credenciais, parâmetros ou fragmentos."
+    try:
+        parsed = httpx.URL(base)
+    except httpx.InvalidURL as exc:
+        raise AIUnavailableError(hint) from exc
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.host
+        or parsed.userinfo
+        or "?" in base
+        or "#" in base
+        or any(char.isspace() for char in base)
+    ):
+        raise AIUnavailableError(hint)
+    if parsed.path.endswith("/chat/completions"):
+        return base
+    return f"{base}/chat/completions"
+
+
 async def generate_answer(system_prompt: str, user_prompt: str) -> str:
     if not settings.ai_api_key or not settings.ai_model:
         raise AIUnavailableError("Integração de IA não configurada. Defina AI_API_KEY e AI_MODEL no arquivo .env.")
-    base = settings.ai_api_base.strip().rstrip("/")
-    url = f"{base}/chat/completions"
+    url = _chat_endpoint(settings.ai_api_base)
     headers = {"Authorization": f"Bearer {settings.ai_api_key.strip()}", "Content-Type": "application/json"}
     payload = {
         "model": settings.ai_model.strip(),
@@ -41,7 +61,7 @@ async def generate_answer(system_prompt: str, user_prompt: str) -> str:
     except httpx.TimeoutException as exc:
         raise AIUnavailableError(f"O serviço de IA não respondeu em {settings.ai_timeout_seconds}s. Tente novamente.") from exc
     except httpx.HTTPError as exc:
-        raise AIUnavailableError(f"Não foi possível conectar ao serviço de IA em {base} ({type(exc).__name__}).") from exc
+        raise AIUnavailableError(f"Não foi possível conectar ao serviço de IA configurado ({type(exc).__name__}).") from exc
 
     if response.status_code >= 400:
         detail = _provider_error_detail(response)
