@@ -44,6 +44,8 @@ A chave pode ser criada no painel do Groq. Neste projeto, que monta a URL com `h
 
 **Usando o Gemini:** `AI_API_BASE=https://generativelanguage.googleapis.com/v1beta/openai/`, `AI_MODEL=gemini-2.5-flash` e `AI_API_KEY` com a chave do Google AI Studio. Também é possível usar outros provedores que ofereçam endpoint compatível com Chat Completions.
 
+Se o provedor mostrar a URL completa de Chat Completions, você pode colá-la em `AI_API_BASE`. A aplicação mantém o prefixo e acrescenta `/chat/completions` apenas se faltar. Use uma URL HTTP ou HTTPS sem credenciais, parâmetros ou fragmentos. A chave vai em `AI_API_KEY`.
+
 ## Endpoints
 | Método | Rota | Função |
 |---|---|---|
